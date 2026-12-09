@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
-  CheckCircle2,
+  Check,
   Copy,
   Download,
   ZoomIn,
@@ -8,30 +8,25 @@ import {
   Send,
   RotateCcw,
   GitBranch,
-  ImageOff,
+  Sparkles,
 } from "lucide-react";
 import { QUIZ_META, QUIZ_QUESTIONS } from "../quizConfig";
 
-function ImagePreview({ src, alt, onZoom }) {
-  const [failed, setFailed] = useState(false);
+function OptionMedia({ src, alt, onZoom }) {
+  const [available, setAvailable] = useState(Boolean(src));
 
-  if (!src || failed) {
-    return (
-      <div className="w-full aspect-[4/3] rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center p-4 text-center text-slate-400">
-        <ImageOff className="w-7 h-7 mb-2 opacity-70" />
-        <span className="text-xs font-bold">Missing image</span>
-        <span className="text-[11px] font-mono mt-0.5 break-all">{src || "No path set"}</span>
-      </div>
-    );
+  if (!src || !available) {
+    return null;
   }
 
   return (
-    <div className="relative group w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+    <div className="relative group w-full aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
       <img
         src={src}
         alt={alt}
-        onError={() => setFailed(true)}
-        className="w-full h-full object-contain"
+        onLoad={() => setAvailable(true)}
+        onError={() => setAvailable(false)}
+        className="w-full h-full object-contain p-1.5"
       />
       <button
         type="button"
@@ -39,10 +34,10 @@ function ImagePreview({ src, alt, onZoom }) {
           e.stopPropagation();
           onZoom(src, alt);
         }}
-        className="absolute bottom-2.5 right-2.5 px-2.5 py-1.5 rounded-lg bg-slate-900/80 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-sm hover:bg-slate-900 transition"
+        className="absolute bottom-2.5 right-2.5 px-2.5 py-1.5 rounded-lg bg-slate-900/85 hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-sm shadow-sm transition"
       >
-        <ZoomIn className="w-3.5 h-3.5" />
-        Zoom
+        <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+        <span>Inspect</span>
       </button>
     </div>
   );
@@ -56,20 +51,19 @@ export function QuizRunner() {
   const [answers, setAnswers] = useState({});
   const [zoomed, setZoomed] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [submitState, setSubmitState] = useState("idle"); // idle | sending | sent | error
+  const [submitState, setSubmitState] = useState("idle");
 
-  // Determine card order once per session so left/right positions stay stable while voting
   const preparedQuestions = useMemo(() => {
     return QUIZ_QUESTIONS.map((q) => {
       const flip = QUIZ_META.randomizeSides ? Math.random() < 0.5 : false;
       const cards = flip
         ? [
-            { key: "B", displayLetter: "Option 1", ...q.optionB },
-            { key: "A", displayLetter: "Option 2", ...q.optionA },
+            { key: "B", displayLabel: "Choice A", ...q.optionB },
+            { key: "A", displayLabel: "Choice B", ...q.optionA },
           ]
         : [
-            { key: "A", displayLetter: "Option 1", ...q.optionA },
-            { key: "B", displayLetter: "Option 2", ...q.optionB },
+            { key: "A", displayLabel: "Choice A", ...q.optionA },
+            { key: "B", displayLabel: "Choice B", ...q.optionB },
           ];
       return { ...q, cards };
     });
@@ -114,7 +108,12 @@ export function QuizRunner() {
   };
 
   const answeredCount = QUIZ_QUESTIONS.filter((q) => answers[q.id]?.choice).length;
-  const allAnswered = answeredCount === QUIZ_QUESTIONS.length && QUIZ_QUESTIONS.length > 0;
+  const progressPct =
+    QUIZ_QUESTIONS.length > 0
+      ? Math.round((answeredCount / QUIZ_QUESTIONS.length) * 100)
+      : 0;
+  const allAnswered =
+    answeredCount === QUIZ_QUESTIONS.length && QUIZ_QUESTIONS.length > 0;
 
   const buildPayload = () => {
     return {
@@ -197,255 +196,267 @@ export function QuizRunner() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
-      {/* Header */}
-      <header className="mb-8">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs font-extrabold uppercase tracking-wider mb-3">
-          BirthTimer Beta Feedback
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-          {QUIZ_META.title}
-        </h1>
-        <p className="text-slate-600 dark:text-slate-400 mt-2 text-sm sm:text-base font-medium">
-          {QUIZ_META.subtitle}
-        </p>
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100/80 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-slate-100">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+        {/* Top Hero Card */}
+        <header className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm mb-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold tracking-wide uppercase bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/25">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              BirthTimer Beta A/B Check
+            </span>
+            <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+              {answeredCount} of {QUIZ_QUESTIONS.length} completed
+            </span>
+          </div>
 
-        <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
-          <div className="flex-1">
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-1">
-              Your Name or Initials (Optional)
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
+            {QUIZ_META.title}
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
+            {QUIZ_META.subtitle}
+          </p>
+
+          {/* Progress Bar */}
+          <div className="mt-5 h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          {/* Optional Midwife Name Field */}
+          <div className="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
+            <label
+              htmlFor="midwife-name"
+              className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+            >
+              Midwife Name or Initials (Optional)
             </label>
             <input
+              id="midwife-name"
               type="text"
               value={midwifeName}
               onChange={(e) => setMidwifeName(e.target.value)}
-              placeholder="e.g., Sarah M."
-              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="e.g., Elena R. or CNM #4"
+              className="w-full sm:max-w-sm px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
-          <div className="text-xs font-extrabold text-slate-500 dark:text-slate-400 sm:text-right">
-            Progress:{" "}
-            <span className="text-indigo-600 dark:text-indigo-400">
-              {answeredCount} / {QUIZ_QUESTIONS.length}
-            </span>
-          </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Questions */}
-      <div className="space-y-8">
-        {preparedQuestions.map((q, index) => {
-          const current = answers[q.id] || { choice: null, reasons: [], note: "" };
+        {/* Comparison Cards */}
+        <div className="space-y-6">
+          {preparedQuestions.map((q, index) => {
+            const current = answers[q.id] || { choice: null, reasons: [], note: "" };
 
-          return (
-            <section
-              key={q.id}
-              className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-3 mb-4">
-                <div>
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    Question {index + 1}
-                  </span>
-                  <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-0.5">
-                    {q.title}
-                  </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">
-                    {q.prompt}
-                  </p>
+            return (
+              <section
+                key={q.id}
+                className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-4 mb-5">
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">
+                      Comparison {index + 1}
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                      {q.title}
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                      {q.prompt}
+                    </p>
+                  </div>
+
+                  {current.choice && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 shrink-0">
+                      <Check className="w-3.5 h-3.5" />
+                      Picked
+                    </span>
+                  )}
                 </div>
-                {current.choice && (
-                  <CheckCircle2 className="w-6 h-6 text-emerald-500 shrink-0 mt-1" />
-                )}
-              </div>
 
-              {/* Side-by-side Option Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {q.cards.map((card) => {
-                  const isSelected = current.choice === card.key;
-                  return (
-                    <div
-                      key={card.key}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => selectChoice(q.id, card.key)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          selectChoice(q.id, card.key);
-                        }
-                      }}
-                      className={`text-left rounded-2xl p-3.5 border-2 transition-all cursor-pointer flex flex-col gap-3 ${
-                        isSelected
-                          ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-500/10 shadow-md shadow-indigo-500/10"
-                          : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
-                      }`}
-                    >
-                      <ImagePreview
-                        src={card.image}
-                        alt={card.label}
-                        onZoom={(src, alt) => setZoomed({ src, alt })}
-                      />
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <div>
-                          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                            {card.displayLetter}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {q.cards.map((card) => {
+                    const isSelected = current.choice === card.key;
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        onClick={() => selectChoice(q.id, card.key)}
+                        className={`text-left rounded-2xl p-4 border-2 transition-all flex flex-col justify-between gap-3.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                          isSelected
+                            ? "border-indigo-600 bg-indigo-50/60 dark:bg-indigo-500/10 shadow-sm"
+                            : "border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/50 hover:border-indigo-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="space-y-3 w-full">
+                          <OptionMedia
+                            src={card.image}
+                            alt={card.label}
+                            onZoom={(src, alt) => setZoomed({ src, alt })}
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                              {card.displayLabel}
+                            </span>
+                            <span
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition ${
+                                isSelected
+                                  ? "border-indigo-600 bg-indigo-600"
+                                  : "border-slate-300 dark:border-slate-600"
+                              }`}
+                            >
+                              {isSelected && (
+                                <Check className="w-3 h-3 text-white" strokeWidth={3} />
+                              )}
+                            </span>
                           </div>
-                          <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          <div className="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white leading-snug">
                             {card.label}
                           </div>
                         </div>
-                        <div
-                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? "border-indigo-600 bg-indigo-600 text-white"
-                              : "border-slate-300 dark:border-slate-600"
-                          }`}
-                        >
-                          {isSelected && <div className="w-2.5 h-2.5 rounded-full bg-white" />}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Quick Follow-Up Chips & Optional Note */}
-              {current.choice && (
-                <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    What made this one better? (Optional)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {QUIZ_META.reasonChips.map((chip) => {
-                      const active = current.reasons.includes(chip);
-                      return (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => toggleReason(q.id, chip)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                            active
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                        >
-                          {chip}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <input
-                    type="text"
-                    value={current.note}
-                    onChange={(e) => setNote(q.id, e.target.value)}
-                    placeholder="Any quick note or edge case? (Optional)"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
 
-      {/* Results & Submission Footer */}
-      <footer className="mt-8 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-          <div>
-            <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              {allAnswered ? "All set! Send back your picks" : "Wrap up & share results"}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
-              Copy the summary to text/email back, or download the JSON file.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAnswers({})}
-            className="self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset
-          </button>
+                {current.choice && (
+                  <div className="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Why this one? (Optional)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {QUIZ_META.reasonChips.map((chip) => {
+                        const active = current.reasons.includes(chip);
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => toggleReason(q.id, chip)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                              active
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                            }`}
+                          >
+                            {chip}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      value={current.note}
+                      onChange={(e) => setNote(q.id, e.target.value)}
+                      placeholder="Optional note or birth-room detail..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
 
-        {/* Branch Mapping Preview */}
-        <div className="mb-5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 space-y-2">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <GitBranch className="w-3.5 h-3.5" />
-            Selected Branch Summary
-          </div>
-          {buildPayload().responses.map((r) => (
-            <div
-              key={r.questionId}
-              className="flex flex-wrap items-center justify-between gap-2 text-xs"
-            >
-              <span className="font-bold text-slate-700 dark:text-slate-300">
-                {r.questionTitle}:
-              </span>
-              <span className="font-mono px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold">
-                {r.winningBranch || "Not selected"}
-              </span>
+        {/* Summary & Export Card */}
+        <footer className="mt-7 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div className="flex items-start justify-between gap-4 mb-5">
+            <div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                {allAnswered ? "Ready to share your picks" : "Summary & export"}
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                Copy a clean text summary to send back, or download the JSON record.
+              </p>
             </div>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          {QUIZ_META.webhookUrl && (
             <button
               type="button"
-              disabled={submitState === "sending" || submitState === "sent"}
-              onClick={handleWebhookSubmit}
-              className="flex-1 min-w-[180px] py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition"
+              onClick={() => setAnswers({})}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 transition"
             >
-              <Send className="w-4 h-4" />
-              {submitState === "sending"
-                ? "Sending..."
-                : submitState === "sent"
-                ? "Sent! Thank you"
-                : "Submit Directly"}
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
             </button>
-          )}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            className="flex-1 min-w-[180px] py-3.5 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition"
-          >
-            <Copy className="w-4 h-4" />
-            {copied ? "Copied to Clipboard!" : "Copy Summary"}
-          </button>
+          <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <GitBranch className="w-3.5 h-3.5 shrink-0" />
+              <span>Mapped GitHub Branches</span>
+            </div>
+            {buildPayload().responses.map((r) => (
+              <div
+                key={r.questionId}
+                className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
+              >
+                <span className="font-bold text-slate-700 dark:text-slate-300">
+                  {r.questionTitle}
+                </span>
+                <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold">
+                  {r.winningBranch || "Pending selection"}
+                </span>
+              </div>
+            ))}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleDownloadJson}
-            className="py-3.5 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-extrabold text-sm flex items-center justify-center gap-2 transition"
-          >
-            <Download className="w-4 h-4" />
-            JSON
-          </button>
-        </div>
-      </footer>
+          <div className="flex flex-wrap gap-3">
+            {QUIZ_META.webhookUrl && (
+              <button
+                type="button"
+                disabled={submitState === "sending" || submitState === "sent"}
+                onClick={handleWebhookSubmit}
+                className="flex-1 min-w-[170px] py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                <span>
+                  {submitState === "sending"
+                    ? "Sending..."
+                    : submitState === "sent"
+                    ? "Sent!"
+                    : "Submit Responses"}
+                </span>
+              </button>
+            )}
 
-      {/* Zoom Lightbox */}
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="flex-1 min-w-[170px] py-3 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition"
+            >
+              <Copy className="w-4 h-4 shrink-0" />
+              <span>{copied ? "Copied!" : "Copy Summary"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadJson}
+              className="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>JSON</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      {/* Lightbox Modal */}
       {zoomed && (
         <div
           onClick={() => setZoomed(null)}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-4xl w-full bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xl"
+            className="max-w-4xl w-full bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-2xl border border-slate-200 dark:border-slate-800"
           >
-            <div className="flex items-center justify-between px-2 pb-2">
-              <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+            <div className="flex items-center justify-between gap-3 pb-3">
+              <span className="text-sm font-extrabold text-slate-900 dark:text-white">
                 {zoomed.alt}
               </span>
               <button
                 type="button"
                 onClick={() => setZoomed(null)}
-                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -453,7 +464,7 @@ export function QuizRunner() {
             <img
               src={zoomed.src}
               alt={zoomed.alt}
-              className="w-full max-h-[80vh] object-contain rounded-xl bg-slate-100 dark:bg-slate-950"
+              className="w-full max-h-[78vh] object-contain rounded-xl bg-slate-100 dark:bg-slate-950"
             />
           </div>
         </div>
