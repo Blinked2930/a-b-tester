@@ -1,22 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
-const FALLBACK_QUIZ = {
-  slug: "default",
-  title: "BirthTimer Beta — Quick UI & Wording Check",
-  subtitle:
-    "Tap the option that feels clearer and faster in a live birth room. Takes under 2 minutes.",
-  isDefault: true,
-  randomizeSides: true,
-  reasonChips: [
-    "Clearer clinical wording",
-    "Faster to scan mid-birth",
-    "Easier one-handed tap",
-    "Less visual clutter",
-  ],
-  questions: [],
-};
-
 function checkPin(editorPin: string) {
   const expectedPin = process.env.EDITOR_PIN || "1234";
   if (editorPin !== expectedPin) {
@@ -41,23 +25,17 @@ export const listQuizzes = query({
 export const getQuiz = query({
   args: { slug: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    let doc = null;
-
-    if (args.slug) {
-      doc = await ctx.db
-        .query("quizzes")
-        .withIndex("by_slug", (q) => q.eq("slug", args.slug!))
-        .first();
-    } else {
-      const all = await ctx.db.query("quizzes").collect();
-      doc =
-        all.find((q) => q.isDefault) ||
-        all.find((q) => q.slug === "default") ||
-        all[0] ||
-        null;
+    const cleanSlug = args.slug?.trim();
+    if (!cleanSlug) {
+      return null;
     }
 
-    if (!doc) return FALLBACK_QUIZ;
+    const doc = await ctx.db
+      .query("quizzes")
+      .withIndex("by_slug", (q) => q.eq("slug", cleanSlug))
+      .first();
+
+    if (!doc) return null;
 
     const resolvedQuestions = await Promise.all(
       doc.questions.map(async (q) => {
