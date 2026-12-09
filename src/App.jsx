@@ -1,14 +1,15 @@
 import React from "react";
 import { QuizRunner } from "./components/QuizRunner";
-import { ConfigBuilder } from "./components/ConfigBuilder";
+import { LiveEditor } from "./components/LiveEditor";
 
 export default function App() {
-  const isBuilder =
-    new URLSearchParams(window.location.search).get("builder") === "1";
+  const params = new URLSearchParams(window.location.search);
+  const isEditor =
+    params.get("editor") === "1" || window.location.pathname === "/editor";
 
   return (
     <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      {isBuilder ? <ConfigBuilder /> : <QuizRunner />}
+      {isEditor ? <LiveEditor /> : <QuizRunner />}
     </main>
   );
 }
