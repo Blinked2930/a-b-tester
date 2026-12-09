@@ -2,8 +2,8 @@ export const QUIZ_META = {
   title: "BirthTimer Beta — Quick UI & Wording Check",
   subtitle:
     "Tap the option that feels clearer and faster in a live birth room. Takes under 2 minutes.",
-  randomizeSides: true, // Prevents left-side bias while still tracking exact GitHub branches
-  webhookUrl: "", // Optional: paste a Google Apps Script web app URL to auto-log rows to Google Sheets
+  randomizeSides: true,
+  webhookUrl: "",
   reasonChips: [
     "Clearer clinical wording",
     "Faster to scan mid-birth",
@@ -12,35 +12,44 @@ export const QUIZ_META = {
   ],
 };
 
+/**
+ * Helper so you can add questions fast in code:
+ * q("Title", "Prompt",
+ *   ["Label A", "ab/branch-a", "q1-a.png"],
+ *   ["Label B", "ab/branch-b", "q1-b.png"]
+ * )
+ * Image paths automatically resolve to /images/<filename> (or keep full /images/... path).
+ */
+const imgPath = (img) => {
+  if (!img) return "";
+  return img.startsWith("/") || img.startsWith("http") || img.startsWith("data:")
+    ? img
+    : `/images/${img}`;
+};
+
+export function q(id, title, prompt, [labelA, branchA, imgA = ""], [labelB, branchB, imgB = ""]) {
+  return {
+    id,
+    title,
+    prompt,
+    optionA: { label: labelA, branch: branchA, image: imgPath(imgA) },
+    optionB: { label: labelB, branch: branchB, image: imgPath(imgB) },
+  };
+}
+
 export const QUIZ_QUESTIONS = [
-  {
-    id: "q1",
-    title: "APGAR Parameter Wording",
-    prompt: "Which label format is easier to read quickly during scoring?",
-    optionA: {
-      label: "Slash Format (Grimace / Reflex Stimulation)",
-      branch: "ab/apgar-slash-labels",
-      image: "/images/q1-a.png",
-    },
-    optionB: {
-      label: "Clinical Only (Reflex Stimulation)",
-      branch: "ab/apgar-clinical-only",
-      image: "/images/q1-b.png",
-    },
-  },
-  {
-    id: "q2",
-    title: "Pill Reset Confirmation",
-    prompt: "When tapping an active milestone pill to reset it, which popup feels safest?",
-    optionA: {
-      label: "Two-Step: Blank vs. Current Time",
-      branch: "ab/pill-reset-two-step",
-      image: "/images/q2-a.png",
-    },
-    optionB: {
-      label: "Single Card with Custom Time Input",
-      branch: "ab/pill-reset-inline-time",
-      image: "/images/q2-b.png",
-    },
-  },
+  q(
+    "q1",
+    "APGAR Parameter Wording",
+    "Which label format is easier to read quickly during scoring?",
+    ["Slash Format (Grimace / Reflex Stimulation)", "ab/apgar-slash-labels", "q1-a.png"],
+    ["Clinical Only (Reflex Stimulation)", "ab/apgar-clinical-only", "q1-b.png"]
+  ),
+  q(
+    "q2",
+    "Pill Reset Confirmation",
+    "When tapping an active milestone pill to reset it, which popup feels safest?",
+    ["Two-Step: Blank vs. Current Time", "ab/pill-reset-two-step", "q2-a.png"],
+    ["Single Card with Custom Time Input", "ab/pill-reset-inline-time", "q2-b.png"]
+  ),
 ];
