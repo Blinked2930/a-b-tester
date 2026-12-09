@@ -14,37 +14,80 @@ import {
   Loader2,
   CheckCircle2,
   X,
+  Link2,
+  BarChart3,
+  Edit3,
+  FolderPlus,
 } from "lucide-react";
 
 export function LiveEditor() {
-  const remoteQuiz = useQuery(api.quiz.getQuiz, { slug: "default" });
+  const quizList = useQuery(api.quiz.listQuizzes);
+  const [selectedSlug, setSelectedSlug] = useState("default");
+  const [activeTab, setActiveTab] = useState("edit"); // "edit" | "results"
+
+  const remoteQuiz = useQuery(api.quiz.getQuiz, { slug: selectedSlug });
+  const responses = useQuery(api.quiz.getResponses, { quizSlug: selectedSlug });
+
   const saveQuiz = useMutation(api.quiz.saveQuiz);
+  const deleteQuiz = useMutation(api.quiz.deleteQuiz);
   const generateUploadUrl = useMutation(api.quiz.generateUploadUrl);
 
   const [pin, setPin] = useState(() => sessionStorage.getItem("ab_editor_pin") || "");
+  const [slugInput, setSlugInput] = useState("default");
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
+  const [isDefault, setIsDefault] = useState(true);
   const [randomizeSides, setRandomizeSides] = useState(true);
-  const [webhookUrl, setWebhookUrl] = useState("");
   const [reasonChips, setReasonChips] = useState([]);
   const [questions, setQuestions] = useState([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [hydratedSlug, setHydratedSlug] = useState(null);
 
   const [uploadingKey, setUploadingKey] = useState(null);
   const [dragKey, setDragKey] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [status, setStatus] = useState({ type: "idle", message: "" });
 
   useEffect(() => {
-    if (remoteQuiz && !hydrated) {
+    if (remoteQuiz && hydratedSlug !== selectedSlug) {
+      setSlugInput(remoteQuiz.slug || selectedSlug);
       setTitle(remoteQuiz.title);
       setSubtitle(remoteQuiz.subtitle);
+      setIsDefault(Boolean(remoteQuiz.isDefault));
       setRandomizeSides(remoteQuiz.randomizeSides);
-      setWebhookUrl(remoteQuiz.webhookUrl || "");
       setReasonChips(remoteQuiz.reasonChips || []);
       setQuestions(remoteQuiz.questions || []);
-      setHydrated(true);
+      setHydratedSlug(selectedSlug);
     }
-  }, [remoteQuiz, hydrated]);
+  }, [remoteQuiz, selectedSlug, hydratedSlug]);
+
+  const switchToQuiz = (slug) => {
+    setHydratedSlug(null);
+    setSelectedSlug(slug);
+    setStatus({ type: "idle", message: "" });
+  };
+
+  const startNewQuiz = () => {
+    const newSlug = `quiz-${Date.now().toString().slice(-4)}`;
+    setSelectedSlug(newSlug);
+    setHydratedSlug(newSlug);
+    setSlugInput(newSlug);
+    setTitle("New BirthTimer Comparison");
+    setSubtitle("Tap the option that feels clearer and faster in a live birth room.");
+    setIsDefault(false);
+    setRandomizeSides(true);
+    setReasonChips([
+      "Clearer clinical wording",
+      "Faster to scan mid-birth",
+      "Easier one-handed tap",
+      "Less visual clutter",
+    ]);
+    setQuestions([]);
+    setActiveTab("edit");
+    setStatus({
+      type: "idle",
+      message: "New quiz draft ready—add questions and click Publish Live.",
+    });
+  };
 
   const updateQuestion = (index, patch) => {
     setQuestions((prev) =>
@@ -76,7 +119,6 @@ export function LiveEditor() {
       if (!result.ok) throw new Error("Upload failed");
       const { storageId } = await result.json();
 
-      // Local preview immediately + persist storageId on save
       const localPreview = URL.createObjectURL(file);
       updateSide(index, sideKey, {
         storageId,
@@ -132,11 +174,10 @@ export function LiveEditor() {
       return;
     }
 
-    setStatus({ type: "saving", message: "Publishing live to Vercel..." });
+    setStatus({ type: "saving", message: "Publishing quiz..." });
     try {
       sessionStorage.setItem("ab_editor_pin", pin.trim());
 
-      // Strip blob: URLs before sending to Convex; Convex resolves storageId automatically
       const cleanQuestions = questions.map((q) => ({
         id: q.id,
         title: q.title,
@@ -159,18 +200,24 @@ export function LiveEditor() {
         },
       }));
 
-      await saveQuiz({
+      const savedSlug = await saveQuiz({
         editorPin: pin.trim(),
-        slug: "default",
+        slug: slugInput,
         title,
         subtitle,
+        isDefault,
         randomizeSides,
-        webhookUrl,
         reasonChips,
         questions: cleanQuestions,
       });
 
-      setStatus({ type: "saved", message: "Published! Live quiz is updated immediately." });
+      setSelectedSlug(savedSlug);
+      setSlugInput(savedSlug);
+      setHydratedSlug(savedSlug);
+      setStatus({
+        type: "saved",
+        message: `Published "${savedSlug}"! Live quiz is updated immediately.`,
+      });
       setTimeout(() => setStatus({ type: "idle", message: "" }), 3500);
     } catch (err) {
       setStatus({
@@ -182,30 +229,45 @@ export function LiveEditor() {
     }
   };
 
-  if (!remoteQuiz) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-slate-500 font-bold gap-2">
-        <Loader2 className="w-5 h-5 animate-spin" />
-        <span>Loading live editor...</span>
-      </div>
-    );
-  }
+  const handleDeleteQuiz = async () => {
+    if (!pin.trim()) {
+      setStatus({ type: "error", message: "Enter your Editor PIN to delete a quiz." });
+      return;
+    }
+    if (!window.confirm(`Delete quiz "${selectedSlug}"? Saved responses remain in Convex.`)) {
+      return;
+    }
+    try {
+      await deleteQuiz({ editorPin: pin.trim(), slug: selectedSlug });
+      switchToQuiz("default");
+    } catch (err) {
+      setStatus({ type: "error", message: err.message });
+    }
+  };
+
+  const shareUrl = `${window.location.origin}/?quiz=${encodeURIComponent(slugInput || selectedSlug)}`;
+
+  const copyShareUrl = async () => {
+    await navigator.clipboard.writeText(shareUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100/80 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-slate-100">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        {/* Sticky Top Action Bar */}
-        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4 sticky top-3 z-30">
+        {/* Top Bar */}
+        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-4 sticky top-3 z-30">
           <div>
             <a
-              href="/"
+              href={`/?quiz=${encodeURIComponent(selectedSlug)}`}
               className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>View Live Midwife Quiz</span>
+              <span>Open Live Quiz ({selectedSlug})</span>
             </a>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              Live Quiz Editor
+              Quiz Studio & Results
             </h1>
           </div>
 
@@ -237,6 +299,81 @@ export function LiveEditor() {
           </div>
         </div>
 
+        {/* Quiz Switcher Strip */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(quizList || []).map((q) => {
+              const active = q.slug === selectedSlug;
+              return (
+                <button
+                  key={q._id}
+                  type="button"
+                  onClick={() => switchToQuiz(q.slug)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-1.5 ${
+                    active
+                      ? "bg-indigo-600 text-white"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  <span>{q.title || q.slug}</span>
+                  {q.isDefault && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/20">
+                      Default
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={startNewQuiz}
+              className="px-3 py-1.5 rounded-xl text-xs font-extrabold border border-dashed border-indigo-400 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 inline-flex items-center gap-1.5 transition"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              <span>New Quiz</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={copyShareUrl}
+            className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 transition"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>{copiedLink ? "Share Link Copied!" : "Copy Quiz Link"}</span>
+          </button>
+        </div>
+
+        {/* Mode Tabs: Edit vs Saved Responses */}
+        <div className="flex items-center gap-2 mb-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("edit")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition ${
+              activeTab === "edit"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800"
+            }`}
+          >
+            <Edit3 className="w-4 h-4" />
+            <span>Edit Questions ({questions.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("results")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition ${
+              activeTab === "results"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800"
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            <span>Saved Responses ({responses?.length || 0})</span>
+          </button>
+        </div>
+
         {status.message && (
           <div
             className={`mb-5 px-4 py-3 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 ${
@@ -250,226 +387,361 @@ export function LiveEditor() {
           </div>
         )}
 
-        {/* Quiz Header Settings */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 mb-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-                Quiz Title
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold"
-              />
+        {activeTab === "results" ? (
+          <div className="space-y-5">
+            {/* Aggregated Branch Tally */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+              <h2 className="text-base font-black text-slate-900 dark:text-white">
+                Vote Tally by Question & GitHub Branch
+              </h2>
+
+              {questions.map((q) => {
+                const qAnswers = (responses || [])
+                  .map((r) => r.answers.find((a) => a.questionId === q.id))
+                  .filter(Boolean);
+                const countA = qAnswers.filter((a) => a.selectedSide === "A").length;
+                const countB = qAnswers.filter((a) => a.selectedSide === "B").length;
+
+                return (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2"
+                  >
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      {q.title}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <div>
+                          <div className="font-bold">{q.optionA.label}</div>
+                          <div className="font-mono text-indigo-600 dark:text-indigo-400">
+                            {q.optionA.branch}
+                          </div>
+                        </div>
+                        <span className="text-base font-black px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                          {countA}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <div>
+                          <div className="font-bold">{q.optionB.label}</div>
+                          <div className="font-mono text-indigo-600 dark:text-indigo-400">
+                            {q.optionB.branch}
+                          </div>
+                        </div>
+                        <span className="text-base font-black px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                          {countB}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-                Optional Google Sheets Webhook URL
-              </label>
-              <input
-                type="text"
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://script.google.com/macros/s/..."
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
-              />
+
+            {/* Individual Midwife Submissions */}
+            <div className="space-y-3">
+              {(responses || []).length === 0 ? (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800 text-center text-sm font-bold text-slate-500">
+                  No saved responses for "{selectedSlug}" yet.
+                </div>
+              ) : (
+                (responses || []).map((resp) => (
+                  <div
+                    key={resp._id}
+                    className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-black text-slate-900 dark:text-white">
+                        {resp.midwife}
+                      </span>
+                      <span className="text-xs font-bold text-slate-400">
+                        {new Date(resp.submittedAt).toLocaleString()}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {resp.answers.map((a, i) => (
+                        <div
+                          key={i}
+                          className="text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-extrabold text-slate-700 dark:text-slate-300">
+                              {a.questionTitle}: {a.selectedLabel}
+                            </span>
+                            {a.winningBranch && (
+                              <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold">
+                                {a.winningBranch}
+                              </span>
+                            )}
+                          </div>
+                          {a.reasons.length > 0 && (
+                            <div className="text-slate-500 mt-1">
+                              Why: {a.reasons.join(", ")}
+                            </div>
+                          )}
+                          {a.note && (
+                            <div className="text-slate-700 dark:text-slate-300 mt-1 italic">
+                              "{a.note}"
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
-
-          <div>
-            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-              Subtitle / Midwife Instructions
-            </label>
-            <input
-              type="text"
-              value={subtitle}
-              onChange={(e) => setSubtitle(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium"
-            />
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={randomizeSides}
-              onChange={(e) => setRandomizeSides(e.target.checked)}
-              className="rounded border-slate-300 text-indigo-600"
-            />
-            <span>Randomize left/right card placement for midwives</span>
-          </label>
-        </div>
-
-        {/* Question Cards */}
-        <div className="space-y-5">
-          {questions.map((item, idx) => (
-            <div
-              key={item.id}
-              className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Question {idx + 1}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveQuestion(idx, -1)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === questions.length - 1}
-                    onClick={() => moveQuestion(idx, 1)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeQuestion(idx)}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+        ) : (
+          <>
+            {/* Quiz Settings Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Quiz Title
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    URL Slug (e.g., dec-release, apgar-v2)
+                  </label>
+                  <input
+                    type="text"
+                    value={slugInput}
+                    onChange={(e) => setSlugInput(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold"
+                  />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                  Subtitle / Instructions
+                </label>
                 <input
                   type="text"
-                  value={item.title}
-                  onChange={(e) => updateQuestion(idx, { title: e.target.value })}
-                  placeholder="Question title"
-                  className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-extrabold"
-                />
-                <input
-                  type="text"
-                  value={item.prompt}
-                  onChange={(e) => updateQuestion(idx, { prompt: e.target.value })}
-                  placeholder="Prompt shown to midwives"
-                  className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium"
+                  value={subtitle}
+                  onChange={(e) => setSubtitle(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  { key: "optionA", heading: "Branch A" },
-                  { key: "optionB", heading: "Branch B" },
-                ].map(({ key, heading }) => {
-                  const side = item[key];
-                  const cellKey = `${idx}-${key}`;
-                  const isUploading = uploadingKey === cellKey;
-                  const isDragging = dragKey === cellKey;
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="flex flex-wrap items-center gap-5">
+                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isDefault}
+                      onChange={(e) => setIsDefault(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Set as default quiz on home URL (/)</span>
+                  </label>
 
-                  return (
-                    <div
-                      key={key}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragKey(cellKey);
-                      }}
-                      onDragLeave={() => setDragKey(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragKey(null);
-                        handleImageUpload(idx, key, e.dataTransfer.files?.[0]);
-                      }}
-                      className={`p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border transition space-y-3 ${
-                        isDragging
-                          ? "border-indigo-500 ring-2 ring-indigo-500/30"
-                          : "border-slate-200/80 dark:border-slate-800"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                          {heading}
-                        </span>
-                        {side.imageUrl && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSide(idx, key, { imageUrl: "", storageId: undefined })
-                            }
-                            className="text-[11px] font-bold text-rose-500 hover:underline inline-flex items-center gap-0.5"
-                          >
-                            <X className="w-3 h-3" />
-                            <span>Remove photo</span>
-                          </button>
-                        )}
-                      </div>
+                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={randomizeSides}
+                      onChange={(e) => setRandomizeSides(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Randomize left/right card order</span>
+                  </label>
+                </div>
 
-                      <label className="block border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-3 text-center cursor-pointer hover:border-indigo-500 transition bg-white/80 dark:bg-slate-900/70">
-                        {side.imageUrl && (
-                          <img
-                            src={side.imageUrl}
-                            alt={side.label || heading}
-                            className="w-full h-32 object-contain rounded-lg mb-2 bg-slate-100 dark:bg-slate-950"
-                          />
-                        )}
-                        {isUploading ? (
-                          <div className="py-2 text-xs font-bold text-indigo-600 flex items-center justify-center gap-1.5">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Uploading to cloud...</span>
-                          </div>
-                        ) : (
-                          <>
-                            <Upload className="w-4 h-4 mx-auto mb-1 text-slate-400" />
-                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                              Drop screenshot here or click to upload
-                            </span>
-                          </>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) =>
-                            handleImageUpload(idx, key, e.target.files?.[0])
-                          }
-                        />
-                      </label>
-
-                      <input
-                        type="text"
-                        value={side.label}
-                        onChange={(e) => updateSide(idx, key, { label: e.target.value })}
-                        placeholder="Option label shown to midwives"
-                        className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold"
-                      />
-
-                      <div className="flex items-center gap-1.5">
-                        <GitBranch className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <input
-                          type="text"
-                          value={side.branch}
-                          onChange={(e) =>
-                            updateSide(idx, key, { branch: e.target.value })
-                          }
-                          placeholder="ab/github-branch-name"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-indigo-600 dark:text-indigo-400 font-bold"
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                {selectedSlug !== "default" && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteQuiz}
+                    className="text-xs font-extrabold text-rose-600 hover:underline"
+                  >
+                    Delete Quiz
+                  </button>
+                )}
               </div>
             </div>
-          ))}
-        </div>
 
-        <button
-          type="button"
-          onClick={addQuestion}
-          className="mt-5 w-full py-3.5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500 hover:text-indigo-600 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Question</span>
-        </button>
+            {/* Question Cards */}
+            <div className="space-y-5">
+              {questions.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      Question {idx + 1}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveQuestion(idx, -1)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === questions.length - 1}
+                        onClick={() => moveQuestion(idx, 1)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeQuestion(idx)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={item.title}
+                      onChange={(e) => updateQuestion(idx, { title: e.target.value })}
+                      placeholder="Question title"
+                      className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-extrabold"
+                    />
+                    <input
+                      type="text"
+                      value={item.prompt}
+                      onChange={(e) => updateQuestion(idx, { prompt: e.target.value })}
+                      placeholder="Prompt shown to midwives"
+                      className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[
+                      { key: "optionA", heading: "Branch A" },
+                      { key: "optionB", heading: "Branch B" },
+                    ].map(({ key, heading }) => {
+                      const side = item[key];
+                      const cellKey = `${idx}-${key}`;
+                      const isUploading = uploadingKey === cellKey;
+                      const isDragging = dragKey === cellKey;
+
+                      return (
+                        <div
+                          key={key}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setDragKey(cellKey);
+                          }}
+                          onDragLeave={() => setDragKey(null)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragKey(null);
+                            handleImageUpload(idx, key, e.dataTransfer.files?.[0]);
+                          }}
+                          className={`p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border transition space-y-3 ${
+                            isDragging
+                              ? "border-indigo-500 ring-2 ring-indigo-500/30"
+                              : "border-slate-200/80 dark:border-slate-800"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                              {heading}
+                            </span>
+                            {side.imageUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSide(idx, key, { imageUrl: "", storageId: undefined })
+                                }
+                                className="text-[11px] font-bold text-rose-500 hover:underline inline-flex items-center gap-0.5"
+                              >
+                                <X className="w-3 h-3" />
+                                <span>Remove photo</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <label className="block border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-3 text-center cursor-pointer hover:border-indigo-500 transition bg-white/80 dark:bg-slate-900/70">
+                            {side.imageUrl && (
+                              <img
+                                src={side.imageUrl}
+                                alt={side.label || heading}
+                                className="w-full h-32 object-contain rounded-lg mb-2 bg-slate-100 dark:bg-slate-950"
+                              />
+                            )}
+                            {isUploading ? (
+                              <div className="py-2 text-xs font-bold text-indigo-600 flex items-center justify-center gap-1.5">
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Uploading to cloud...</span>
+                              </div>
+                            ) : (
+                              <>
+                                <Upload className="w-4 h-4 mx-auto mb-1 text-slate-400" />
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                                  Drop screenshot here or click to upload
+                                </span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleImageUpload(idx, key, e.target.files?.[0])
+                              }
+                            />
+                          </label>
+
+                          <input
+                            type="text"
+                            value={side.label}
+                            onChange={(e) => updateSide(idx, key, { label: e.target.value })}
+                            placeholder="Option label shown to midwives"
+                            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold"
+                          />
+
+                          <div className="flex items-center gap-1.5">
+                            <GitBranch className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <input
+                              type="text"
+                              value={side.branch}
+                              onChange={(e) =>
+                                updateSide(idx, key, { branch: e.target.value })
+                              }
+                              placeholder="ab/github-branch-name"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-indigo-600 dark:text-indigo-400 font-bold"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={addQuestion}
+              className="mt-5 w-full py-3.5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500 hover:text-indigo-600 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Question</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

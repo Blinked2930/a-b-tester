@@ -1,17 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import {
   Check,
-  Copy,
-  Download,
   ZoomIn,
   X,
-  Send,
   RotateCcw,
-  GitBranch,
   Sparkles,
   Loader2,
+  CheckCircle2,
 } from "lucide-react";
 
 function OptionMedia({ src, alt, onZoom }) {
@@ -42,16 +39,17 @@ function OptionMedia({ src, alt, onZoom }) {
 }
 
 export function QuizRunner() {
-  const quiz = useQuery(api.quiz.getQuiz, { slug: "default" });
-
   const params = new URLSearchParams(window.location.search);
+  const requestedSlug = params.get("quiz") || undefined;
   const prefilledName = params.get("midwife") || "";
+
+  const quiz = useQuery(api.quiz.getQuiz, { slug: requestedSlug });
+  const submitResponse = useMutation(api.quiz.submitResponse);
 
   const [midwifeName, setMidwifeName] = useState(prefilledName);
   const [answers, setAnswers] = useState({});
   const [zoomed, setZoomed] = useState(null);
-  const [copied, setCopied] = useState(false);
-  const [submitState, setSubmitState] = useState("idle");
+  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
 
   const questions = quiz?.questions || [];
 
@@ -81,6 +79,7 @@ export function QuizRunner() {
   }
 
   const selectChoice = (qId, choiceKey) => {
+    if (saveState === "saved") setSaveState("idle");
     setAnswers((prev) => ({
       ...prev,
       [qId]: {
@@ -121,83 +120,40 @@ export function QuizRunner() {
   const answeredCount = questions.filter((q) => answers[q.id]?.choice).length;
   const progressPct =
     questions.length > 0 ? Math.round((answeredCount / questions.length) * 100) : 0;
-  const allAnswered = answeredCount === questions.length && questions.length > 0;
 
-  const buildPayload = () => ({
-    quizTitle: quiz.title,
-    submittedAt: new Date().toISOString(),
-    midwife: midwifeName.trim() || "Anonymous",
-    responses: questions.map((q) => {
-      const entry = answers[q.id] || {};
-      const selectedOption =
-        entry.choice === "A"
-          ? q.optionA
-          : entry.choice === "B"
-          ? q.optionB
-          : null;
-      return {
-        questionId: q.id,
-        questionTitle: q.title,
-        selectedSide: entry.choice || "UNANSWERED",
-        selectedLabel: selectedOption ? selectedOption.label : "No preference",
-        winningBranch: selectedOption ? selectedOption.branch : null,
-        reasons: entry.reasons || [],
-        note: entry.note?.trim() || "",
-      };
-    }),
-  });
-
-  const formatPlainSummary = () => {
-    const data = buildPayload();
-    const lines = [
-      `${data.quizTitle}`,
-      `Midwife: ${data.midwife}`,
-      `Date: ${new Date(data.submittedAt).toLocaleString()}`,
-      "",
-    ];
-    data.responses.forEach((r, idx) => {
-      lines.push(`${idx + 1}. ${r.questionTitle}`);
-      lines.push(`   Winner: ${r.selectedLabel} (${r.winningBranch || "none"})`);
-      if (r.reasons.length) lines.push(`   Why: ${r.reasons.join(", ")}`);
-      if (r.note) lines.push(`   Note: ${r.note}`);
-      lines.push("");
-    });
-    return lines.join("\n");
-  };
-
-  const handleCopySummary = async () => {
-    await navigator.clipboard.writeText(formatPlainSummary());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  };
-
-  const handleDownloadJson = () => {
-    const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `birthtimer-ab-${(midwifeName || "midwife")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")}-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleWebhookSubmit = async () => {
-    if (!quiz.webhookUrl) return;
-    setSubmitState("sending");
+  const handleSaveAnswers = async () => {
+    if (answeredCount === 0) return;
+    setSaveState("saving");
     try {
-      await fetch(quiz.webhookUrl, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload()),
+      const formattedAnswers = questions.map((q) => {
+        const entry = answers[q.id] || {};
+        const selectedOption =
+          entry.choice === "A"
+            ? q.optionA
+            : entry.choice === "B"
+            ? q.optionB
+            : null;
+        return {
+          questionId: q.id,
+          questionTitle: q.title,
+          selectedSide: entry.choice || "UNANSWERED",
+          selectedLabel: selectedOption ? selectedOption.label : "No preference",
+          winningBranch: selectedOption ? selectedOption.branch : undefined,
+          reasons: entry.reasons || [],
+          note: entry.note?.trim() || "",
+        };
       });
-      setSubmitState("sent");
+
+      await submitResponse({
+        quizSlug: quiz.slug,
+        quizTitle: quiz.title,
+        midwife: midwifeName.trim() || "Anonymous",
+        answers: formattedAnswers,
+      });
+
+      setSaveState("saved");
     } catch {
-      setSubmitState("error");
+      setSaveState("error");
     }
   };
 
@@ -208,7 +164,7 @@ export function QuizRunner() {
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold tracking-wide uppercase bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/25">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>BirthTimer Beta A/B Check</span>
+              <span>BirthTimer Beta Feedback</span>
             </span>
             <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
               {answeredCount} of {questions.length} completed
@@ -234,7 +190,7 @@ export function QuizRunner() {
               htmlFor="midwife-name"
               className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
             >
-              Name
+              Your Name or Initials (Optional)
             </label>
             <input
               id="midwife-name"
@@ -250,7 +206,7 @@ export function QuizRunner() {
         {questions.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200/80 dark:border-slate-800 text-center">
             <p className="text-sm font-bold text-slate-600 dark:text-slate-400">
-              No questions have been published yet.
+              No questions are active in this quiz yet.
             </p>
           </div>
         ) : (
@@ -368,84 +324,74 @@ export function QuizRunner() {
           </div>
         )}
 
-        <footer className="mt-7 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-          <div className="flex items-start justify-between gap-4 mb-5">
-            <div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                {allAnswered ? "Ready to share your picks" : "Summary & export"}
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                Copy a clean text summary to send back, or download the JSON record.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAnswers({})}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-          </div>
-
-          <div className="mb-5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-              <GitBranch className="w-3.5 h-3.5 shrink-0" />
-              <span>Mapped GitHub Branches</span>
-            </div>
-            {buildPayload().responses.map((r) => (
-              <div
-                key={r.questionId}
-                className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
-              >
-                <span className="font-bold text-slate-700 dark:text-slate-300">
-                  {r.questionTitle}
-                </span>
-                <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold">
-                  {r.winningBranch || "Pending selection"}
-                </span>
+        {/* Clean Bottom Save Bar */}
+        {questions.length > 0 && (
+          <footer className="mt-7 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            {saveState === "saved" ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="text-base font-black text-slate-900 dark:text-white">
+                      Answers saved!
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                      Thank you—your picks have been recorded automatically.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnswers({});
+                    setSaveState("idle");
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition self-start sm:self-auto"
+                >
+                  Submit Another Response
+                </button>
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAnswers({})}
+                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Clear Picks</span>
+                </button>
 
-          <div className="flex flex-wrap gap-3">
-            {quiz.webhookUrl && (
-              <button
-                type="button"
-                disabled={submitState === "sending" || submitState === "sent"}
-                onClick={handleWebhookSubmit}
-                className="flex-1 min-w-[170px] py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
-              >
-                <Send className="w-4 h-4 shrink-0" />
-                <span>
-                  {submitState === "sending"
-                    ? "Sending..."
-                    : submitState === "sent"
-                    ? "Sent!"
-                    : "Submit Responses"}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  disabled={answeredCount === 0 || saveState === "saving"}
+                  onClick={handleSaveAnswers}
+                  className="flex-1 sm:flex-initial sm:min-w-[220px] py-3.5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition"
+                >
+                  {saveState === "saving" ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Save Answers</span>
+                    </>
+                  )}
+                </button>
+              </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleCopySummary}
-              className="flex-1 min-w-[170px] py-3 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition"
-            >
-              <Copy className="w-4 h-4 shrink-0" />
-              <span>{copied ? "Copied!" : "Copy Summary"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadJson}
-              className="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>JSON</span>
-            </button>
-          </div>
-        </footer>
+            {saveState === "error" && (
+              <p className="mt-3 text-xs font-bold text-rose-600 dark:text-rose-400">
+                Could not save right now—check your connection and tap Save Answers again.
+              </p>
+            )}
+          </footer>
+        )}
       </div>
 
       {zoomed && (
