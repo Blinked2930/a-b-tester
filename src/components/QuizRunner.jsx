@@ -234,7 +234,7 @@ export function QuizRunner() {
               htmlFor="midwife-name"
               className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
             >
-              Midwife Name or Initials (Optional)
+              Name
             </label>
             <input
               id="midwife-name"
@@ -250,14 +250,7 @@ export function QuizRunner() {
         {questions.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200/80 dark:border-slate-800 text-center">
             <p className="text-sm font-bold text-slate-600 dark:text-slate-400">
-              No questions have been published yet. Open{" "}
-              <a
-                href="/?editor=1"
-                className="text-indigo-600 dark:text-indigo-400 underline"
-              >
-                /?editor=1
-              </a>{" "}
-              to add your first comparison.
+              No questions have been published yet.
             </p>
           </div>
         ) : (
