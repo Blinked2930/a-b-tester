@@ -96,14 +96,7 @@ export function QuizRunner() {
             ) : (
               "This link does not specify a quiz."
             )}{" "}
-            Go to the{" "}
-            <a
-              href="/?editor=1"
-              className="font-extrabold text-indigo-600 dark:text-indigo-400 underline"
-            >
-              Quiz Editor
-            </a>{" "}
-            to create or manage quizzes, or ask the creator for the full quiz URL.
+            Go to the Quiz Editor to create or manage quizzes, or ask the creator for the full quiz URL.
           </p>
         </div>
       </div>
