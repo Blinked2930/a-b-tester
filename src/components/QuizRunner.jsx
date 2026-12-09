@@ -40,7 +40,7 @@ function OptionMedia({ src, alt, onZoom }) {
 
 export function QuizRunner() {
   const params = new URLSearchParams(window.location.search);
-  const requestedSlug = params.get("quiz") || undefined;
+  const requestedSlug = params.get("quiz")?.trim() || undefined;
   const prefilledName = params.get("midwife") || "";
 
   const quiz = useQuery(api.quiz.getQuiz, { slug: requestedSlug });
@@ -69,11 +69,43 @@ export function QuizRunner() {
     });
   }, [questions, quiz?.randomizeSides]);
 
-  if (!quiz) {
+  if (quiz === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500 font-bold gap-2">
         <Loader2 className="w-5 h-5 animate-spin" />
         <span>Loading comparison quiz...</span>
+      </div>
+    );
+  }
+
+  if (quiz === null) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100/80 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-slate-100 flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-7 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm text-center space-y-4">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <h1 className="text-xl font-black text-slate-900 dark:text-white">
+            {requestedSlug ? "Quiz Not Found" : "No Quiz Selected"}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            {requestedSlug ? (
+              <>
+                No quiz matched <code className="font-mono">?quiz={requestedSlug}</code>.
+              </>
+            ) : (
+              "This link does not specify a quiz."
+            )}{" "}
+            Go to the{" "}
+            <a
+              href="/?editor=1"
+              className="font-extrabold text-indigo-600 dark:text-indigo-400 underline"
+            >
+              Quiz Editor
+            </a>{" "}
+            to create or manage quizzes, or ask the creator for the full quiz URL.
+          </p>
+        </div>
       </div>
     );
   }
@@ -324,7 +356,6 @@ export function QuizRunner() {
           </div>
         )}
 
-        {/* Clean Bottom Save Bar */}
         {questions.length > 0 && (
           <footer className="mt-7 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
             {saveState === "saved" ? (
