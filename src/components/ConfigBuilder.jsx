@@ -215,7 +215,7 @@ export const QUIZ_QUESTIONS = ${JSON.stringify(questions, null, 2)};
               onChange={(e) => setRandomizeSides(e.target.checked)}
               className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
-            <span>Randomize left/right card placement for midwives</span>
+            <span>Randomize left/right card placement</span>
           </label>
         </div>
 
