@@ -3,10 +3,9 @@ import { v } from "convex/values";
 
 export default defineSchema({
   quizzes: defineTable({
-    slug: v.string(), // e.g., "default", "apgar-v2", "dec-release"
+    slug: v.string(),
     title: v.string(),
     subtitle: v.string(),
-    isDefault: v.optional(v.boolean()),
     randomizeSides: v.boolean(),
     reasonChips: v.array(v.string()),
     questions: v.array(

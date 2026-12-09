@@ -16,7 +16,6 @@ export const listQuizzes = query({
       _id: q._id,
       slug: q.slug,
       title: q.title,
-      isDefault: Boolean(q.isDefault),
       questionCount: q.questions.length,
     }));
   },
@@ -71,7 +70,6 @@ export const saveQuiz = mutation({
     slug: v.string(),
     title: v.string(),
     subtitle: v.string(),
-    isDefault: v.optional(v.boolean()),
     randomizeSides: v.boolean(),
     reasonChips: v.array(v.string()),
     questions: v.array(
@@ -103,17 +101,7 @@ export const saveQuiz = mutation({
         .toLowerCase()
         .trim()
         .replace(/[^a-z0-9-]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "default";
-
-    // If marking this quiz as default, unmark others
-    if (payload.isDefault) {
-      const all = await ctx.db.query("quizzes").collect();
-      for (const item of all) {
-        if (item.isDefault && item.slug !== cleanSlug) {
-          await ctx.db.patch(item._id, { isDefault: false });
-        }
-      }
-    }
+        .replace(/^-+|-+$/g, "") || `quiz-${Date.now().toString().slice(-4)}`;
 
     const existing = await ctx.db
       .query("quizzes")
