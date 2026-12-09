@@ -53,7 +53,11 @@ export const getQuiz = query({
       })
     );
 
-    return { ...doc, questions: resolvedQuestions };
+    return {
+      ...doc,
+      requireName: Boolean(doc.requireName),
+      questions: resolvedQuestions,
+    };
   },
 });
 
@@ -71,6 +75,7 @@ export const saveQuiz = mutation({
     title: v.string(),
     subtitle: v.string(),
     randomizeSides: v.boolean(),
+    requireName: v.optional(v.boolean()),
     reasonChips: v.array(v.string()),
     questions: v.array(
       v.object({
@@ -103,16 +108,25 @@ export const saveQuiz = mutation({
         .replace(/[^a-z0-9-]+/g, "-")
         .replace(/^-+|-+$/g, "") || `quiz-${Date.now().toString().slice(-4)}`;
 
+    const cleanChips = payload.reasonChips.map((c) => c.trim()).filter(Boolean);
+
+    const nextPayload = {
+      ...payload,
+      slug: cleanSlug,
+      requireName: Boolean(payload.requireName),
+      reasonChips: cleanChips,
+    };
+
     const existing = await ctx.db
       .query("quizzes")
       .withIndex("by_slug", (q) => q.eq("slug", cleanSlug))
       .first();
 
     if (existing) {
-      await ctx.db.patch(existing._id, { ...payload, slug: cleanSlug });
+      await ctx.db.patch(existing._id, nextPayload);
       return cleanSlug;
     } else {
-      await ctx.db.insert("quizzes", { ...payload, slug: cleanSlug });
+      await ctx.db.insert("quizzes", nextPayload);
       return cleanSlug;
     }
   },

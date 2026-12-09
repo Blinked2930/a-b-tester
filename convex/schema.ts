@@ -7,6 +7,7 @@ export default defineSchema({
     title: v.string(),
     subtitle: v.string(),
     randomizeSides: v.boolean(),
+    requireName: v.optional(v.boolean()),
     reasonChips: v.array(v.string()),
     questions: v.array(
       v.object({

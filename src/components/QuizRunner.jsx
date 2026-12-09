@@ -50,8 +50,10 @@ export function QuizRunner() {
   const [answers, setAnswers] = useState({});
   const [zoomed, setZoomed] = useState(null);
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
+  const [nameError, setNameError] = useState(false);
 
   const questions = quiz?.questions || [];
+  const nameRequired = Boolean(quiz?.requireName);
 
   const preparedQuestions = useMemo(() => {
     return questions.map((q) => {
@@ -96,7 +98,14 @@ export function QuizRunner() {
             ) : (
               "This link does not specify a quiz."
             )}{" "}
-            Go to the Quiz Editor to create or manage quizzes, or ask the creator for the full quiz URL.
+            Go to the{" "}
+            <a
+              href="/?editor=1"
+              className="font-extrabold text-indigo-600 dark:text-indigo-400 underline"
+            >
+              Quiz Editor
+            </a>{" "}
+            to create or manage quizzes, or ask the creator for the full quiz URL.
           </p>
         </div>
       </div>
@@ -148,6 +157,13 @@ export function QuizRunner() {
 
   const handleSaveAnswers = async () => {
     if (answeredCount === 0) return;
+    if (nameRequired && !midwifeName.trim()) {
+      setNameError(true);
+      document.getElementById("midwife-name")?.focus();
+      return;
+    }
+
+    setNameError(false);
     setSaveState("saving");
     try {
       const formattedAnswers = questions.map((q) => {
@@ -215,16 +231,31 @@ export function QuizRunner() {
               htmlFor="midwife-name"
               className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
             >
-              Your Name or Initials (Optional)
+              {nameRequired
+                ? "Your Name or Initials (Required)"
+                : "Your Name or Initials (Optional)"}
             </label>
             <input
               id="midwife-name"
               type="text"
+              required={nameRequired}
               value={midwifeName}
-              onChange={(e) => setMidwifeName(e.target.value)}
+              onChange={(e) => {
+                setMidwifeName(e.target.value);
+                if (nameError && e.target.value.trim()) setNameError(false);
+              }}
               placeholder="e.g., Elena R. or CNM #4"
-              className="w-full sm:max-w-sm px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className={`w-full sm:max-w-sm px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                nameError
+                  ? "border-rose-500 focus:ring-rose-500"
+                  : "border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
+              }`}
             />
+            {nameError && (
+              <p className="mt-1.5 text-xs font-bold text-rose-600 dark:text-rose-400">
+                Please enter your name or initials before saving answers.
+              </p>
+            )}
           </div>
         </header>
 

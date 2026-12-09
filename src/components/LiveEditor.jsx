@@ -19,12 +19,19 @@ import {
   Edit3,
   FolderPlus,
   ChevronRight,
+  Tag,
 } from "lucide-react";
+
+const DEFAULT_REASON_CHIPS = [
+  "Clearer clinical wording",
+  "Faster to scan mid-birth",
+  "Easier one-handed tap",
+  "Less visual clutter",
+];
 
 export function LiveEditor() {
   const quizList = useQuery(api.quiz.listQuizzes);
 
-  // null = main quiz directory list; string = editing/viewing that quiz slug
   const [selectedSlug, setSelectedSlug] = useState(null);
   const [activeTab, setActiveTab] = useState("edit"); // "edit" | "results"
 
@@ -46,7 +53,9 @@ export function LiveEditor() {
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [randomizeSides, setRandomizeSides] = useState(true);
-  const [reasonChips, setReasonChips] = useState([]);
+  const [requireName, setRequireName] = useState(false);
+  const [reasonChips, setReasonChips] = useState(DEFAULT_REASON_CHIPS);
+  const [newChipText, setNewChipText] = useState("");
   const [questions, setQuestions] = useState([]);
   const [hydratedSlug, setHydratedSlug] = useState(null);
 
@@ -61,7 +70,10 @@ export function LiveEditor() {
       setTitle(remoteQuiz.title);
       setSubtitle(remoteQuiz.subtitle);
       setRandomizeSides(remoteQuiz.randomizeSides);
-      setReasonChips(remoteQuiz.reasonChips || []);
+      setRequireName(Boolean(remoteQuiz.requireName));
+      setReasonChips(
+        remoteQuiz.reasonChips?.length ? remoteQuiz.reasonChips : DEFAULT_REASON_CHIPS
+      );
       setQuestions(remoteQuiz.questions || []);
       setHydratedSlug(selectedSlug);
     }
@@ -71,6 +83,7 @@ export function LiveEditor() {
     setHydratedSlug(null);
     setSelectedSlug(slug);
     setActiveTab(tab);
+    setNewChipText("");
     setStatus({ type: "idle", message: "" });
   };
 
@@ -82,18 +95,32 @@ export function LiveEditor() {
     setTitle("New BirthTimer Comparison");
     setSubtitle("Tap the option that feels clearer and faster in a live birth room.");
     setRandomizeSides(true);
-    setReasonChips([
-      "Clearer clinical wording",
-      "Faster to scan mid-birth",
-      "Easier one-handed tap",
-      "Less visual clutter",
-    ]);
+    setRequireName(false);
+    setReasonChips([...DEFAULT_REASON_CHIPS]);
+    setNewChipText("");
     setQuestions([]);
     setActiveTab("edit");
     setStatus({
       type: "idle",
       message: "New quiz draft ready—add questions and click Publish Live.",
     });
+  };
+
+  const addReasonChip = () => {
+    const trimmed = newChipText.trim();
+    if (!trimmed) return;
+    if (!reasonChips.includes(trimmed)) {
+      setReasonChips((prev) => [...prev, trimmed]);
+    }
+    setNewChipText("");
+  };
+
+  const updateReasonChip = (index, value) => {
+    setReasonChips((prev) => prev.map((chip, i) => (i === index ? value : chip)));
+  };
+
+  const removeReasonChip = (index) => {
+    setReasonChips((prev) => prev.filter((_, i) => i !== index));
   };
 
   const updateQuestion = (index, patch) => {
@@ -185,6 +212,18 @@ export function LiveEditor() {
     try {
       sessionStorage.setItem("ab_editor_pin", pin.trim());
 
+      const pendingChip = newChipText.trim();
+      const finalChips = (
+        pendingChip ? [...reasonChips, pendingChip] : reasonChips
+      )
+        .map((c) => c.trim())
+        .filter(Boolean);
+
+      if (pendingChip) {
+        setReasonChips(finalChips);
+        setNewChipText("");
+      }
+
       const cleanQuestions = questions.map((q) => ({
         id: q.id,
         title: q.title,
@@ -213,7 +252,8 @@ export function LiveEditor() {
         title,
         subtitle,
         randomizeSides,
-        reasonChips,
+        requireName,
+        reasonChips: finalChips,
         questions: cleanQuestions,
       });
 
@@ -353,7 +393,6 @@ export function LiveEditor() {
           </div>
         )}
 
-        {/* MAIN VIEW 1: ALL QUIZZES LIST */}
         {!selectedSlug ? (
           <div className="space-y-4">
             {quizList === undefined ? (
@@ -436,7 +475,6 @@ export function LiveEditor() {
             )}
           </div>
         ) : (
-          /* MAIN VIEW 2: SELECTED QUIZ EDITOR & RESPONSES */
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <div className="flex items-center gap-2">
@@ -638,15 +676,88 @@ export function LiveEditor() {
                     />
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={randomizeSides}
-                      onChange={(e) => setRandomizeSides(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600"
-                    />
-                    <span>Randomize left/right card order</span>
-                  </label>
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <Tag className="w-3.5 h-3.5" />
+                        <span>"Why this one?" Follow-Up Options</span>
+                      </label>
+                      <span className="text-[11px] text-slate-400">
+                        Shown after picking an option
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {reasonChips.map((chip, idx) => (
+                        <div
+                          key={idx}
+                          className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
+                        >
+                          <input
+                            type="text"
+                            value={chip}
+                            onChange={(e) => updateReasonChip(idx, e.target.value)}
+                            aria-label={`Reason option ${idx + 1}`}
+                            className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none w-36 sm:w-44"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeReasonChip(idx)}
+                            title="Remove reason option"
+                            className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 transition"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2 max-w-md">
+                      <input
+                        type="text"
+                        value={newChipText}
+                        onChange={(e) => setNewChipText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addReasonChip();
+                          }
+                        }}
+                        placeholder="Add a new reason option..."
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={addReasonChip}
+                        className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-extrabold inline-flex items-center gap-1 hover:opacity-90 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-6 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!requireName}
+                        onChange={(e) => setRequireName(!e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Make midwife name optional</span>
+                    </label>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={randomizeSides}
+                        onChange={(e) => setRandomizeSides(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Randomize left/right card order</span>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="space-y-5">
